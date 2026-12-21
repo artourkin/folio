@@ -2,6 +2,11 @@
 
 Each PR prepares a versioned release. PR images are prereleases; merging publishes the stable version.
 
+## 0.2.3
+
+- Keep PDF citations anchored to the starting character when a stylus crosses line gaps or moves past the last word. Lift the pen to annotate the selected passage in reading mode.
+- No database or settings changes are required.
+
 ## 0.2.2
 
 - Improve Apple Pencil input in iPad browsers: cancel stylus touch gestures on the PDF drawing surface and reader buttons to prevent iPadOS handwriting recognition from interrupting strokes.
