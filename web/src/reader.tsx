@@ -1,3 +1,4 @@
+import { usePDFPenSelection } from "./usePDFPenSelection";
 import { useCompactReader } from "./useReaderLayout";
 import { usePreference, usePreferences, PreferencesError } from "./preferences";
 import { ReaderMenu } from "./ReaderMenu";
@@ -616,6 +617,12 @@ export function Reader({
     setSelection({ quote: s.toString().trim(), anchor: { page, rects } });
     setDraft("");
   };
+  usePDFPenSelection(
+    textLayer,
+    book.format === "PDF" && !inkEnabled && !loading,
+    page,
+    pdfSelected,
+  );
   const add = async (kind: "highlight" | "bookmark" | "note") => {
     setSaving(true);
     try {

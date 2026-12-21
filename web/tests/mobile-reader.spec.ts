@@ -257,3 +257,88 @@ test("standard desktop also uses a sharp baseline without exposing phone-only se
   await expect(page.locator(".reader-header button:visible")).toHaveCount(3);
   await expect(page.locator(".ink-toolbar")).toHaveCount(0);
 });
+
+test.describe("PDF citations", () => {
+  test.use({
+    viewport: { width: 412, height: 860 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+  });
+  test("phone stylus stays on the intended PDF lines and saves a reverse selection", async ({
+    page,
+    request,
+  }) => {
+    await addPDF(request);
+    await open(page);
+    const first = page
+      .locator(".textLayer span")
+      .filter({ hasText: "A book is a quiet place" });
+    const second = page
+      .locator(".textLayer span")
+      .filter({ hasText: "Keep a sentence" });
+    const a = (await first.boundingBox())!,
+      b = (await second.boundingBox())!;
+    const y1 = a.y + a.height / 2,
+      y2 = b.y + b.height / 2;
+    const client = await page.context().newCDPSession(page);
+    // Exercise browser hit testing and pointer capture, without constructing a Range.
+    const pen = (
+      type: "mousePressed" | "mouseMoved" | "mouseReleased",
+      x: number,
+      y: number,
+    ) =>
+      client.send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        pointerType: "pen",
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    const quote = () => page.evaluate(() => getSelection()?.toString().trim());
+    const line = (await first.innerText()).trim();
+    await pen("mousePressed", a.x + 1, y1);
+    await pen("mouseMoved", a.x + a.width * 0.55, y1);
+    const prefix = await quote();
+    expect(prefix).toContain("A book is");
+    await pen("mouseMoved", b.x + b.width + 30, y1);
+    expect(await quote()).toBe(line);
+    await pen("mouseMoved", a.x + a.width * 0.55, a.y + a.height + 1);
+    expect(await quote()).toBe(prefix);
+    await pen("mouseMoved", b.x + b.width * 0.5, y2);
+    expect(await quote()).toContain("Keep a sentence");
+    expect(await quote()).not.toContain("Your library");
+    await expect(page.locator(".selection-card")).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await pen("mouseReleased", b.x + b.width * 0.5, y2);
+    await expect(page.locator(".selection-card")).toHaveCount(0);
+    expect(await quote()).toBe("");
+
+    await pen("mousePressed", b.x + b.width - 0.5, y2);
+    await pen("mouseMoved", b.x + 10, y2);
+    await pen("mouseMoved", a.x + 1, y1);
+    const expected = line + " " + (await second.innerText()).trim();
+    await pen("mouseReleased", a.x + 1, y1);
+    await expect(page.locator(".selection-card blockquote")).toHaveText(
+      expected,
+    );
+    await page
+      .getByRole("button", { name: "Save highlight", exact: true })
+      .click();
+    await expect(page.locator(".pdf-highlight")).toHaveCount(2);
+    const [note] = await (await request.get("/api/v1/annotations")).json();
+    expect(note.quote.replace(/\s+/g, " ")).toBe(expected);
+    expect(note.anchor.page).toBe(1);
+    for (const [i, box] of [a, b].entries()) {
+      const highlight = (await page
+        .locator(".pdf-highlight")
+        .nth(i)
+        .boundingBox())!;
+      expect(Math.abs(highlight.y - box.y)).toBeLessThan(2);
+      expect(Math.abs(highlight.width - box.width)).toBeLessThan(3);
+    }
+    await expect(page.locator(".ink-stroke")).toHaveCount(0);
+  });
+});
